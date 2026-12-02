@@ -1,0 +1,93 @@
+syntax = "proto3";
+
+// Contrato do Carteiro, o broker de filas da Bilheteria.
+//
+// Este arquivo é o contrato entre o broker e todos os produtores/consumidores.
+// Ele cresce a cada desafio (o enunciado diz o que mudou). Depois de mudar: `make gen`.
+//
+// Erros seguem os códigos do Connect/gRPC:
+//   - INVALID_ARGUMENT: entrada fora das regras descritas em cada campo
+//   - NOT_FOUND: a fila não existe
+package queue.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "queuelab/gen/queue/v1;queuev1";
+
+service QueueService {
+  // Cria uma fila. Idempotente: criar uma fila que já existe devolve a fila existente
+  // (mesmo `created_at` da primeira criação), sem erro.
+  rpc CreateQueue(CreateQueueRequest) returns (CreateQueueResponse);
+
+  // Lista todas as filas, ordenadas por nome.
+  rpc ListQueues(ListQueuesRequest) returns (ListQueuesResponse);
+
+  // Coloca uma mensagem no fim da fila.
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+
+  // Retira até `max_messages` mensagens do início da fila, na ordem em que entraram.
+  // Fila vazia: responde na hora com a lista vazia (não é erro).
+  rpc ReceiveMessage(ReceiveMessageRequest) returns (ReceiveMessageResponse);
+
+  // Números da fila.
+  rpc GetQueueStats(GetQueueStatsRequest) returns (GetQueueStatsResponse);
+}
+
+message Queue {
+  string name = 1;
+  google.protobuf.Timestamp created_at = 2;
+}
+
+message Message {
+  // Gerado pelo broker, único.
+  string id = 1;
+  string body = 2;
+  map<string, string> attributes = 3;
+  // Momento em que o broker aceitou a mensagem.
+  google.protobuf.Timestamp sent_at = 4;
+}
+
+message CreateQueueRequest {
+  // 1 a 80 caracteres, só letras ASCII, dígitos, `-` e `_` (mesma regra do SQS).
+  string name = 1;
+}
+
+message CreateQueueResponse {
+  Queue queue = 1;
+}
+
+message ListQueuesRequest {}
+
+message ListQueuesResponse {
+  repeated Queue queues = 1;
+}
+
+message SendMessageRequest {
+  string queue_name = 1;
+  // Obrigatório, no máximo 262144 bytes (256 KiB, o limite do SQS).
+  string body = 2;
+  map<string, string> attributes = 3;
+}
+
+message SendMessageResponse {
+  string message_id = 1;
+}
+
+message ReceiveMessageRequest {
+  string queue_name = 1;
+  // 1 a 10. Zero (omitido) vale 1.
+  int32 max_messages = 2;
+}
+
+message ReceiveMessageResponse {
+  repeated Message messages = 1;
+}
+
+message GetQueueStatsRequest {
+  string queue_name = 1;
+}
+
+message GetQueueStatsResponse {
+  // Mensagens esperando na fila.
+  int64 approximate_number_of_messages = 1;
+}
